@@ -1,0 +1,2083 @@
+blueprint:
+  name: Away Mode
+  description: >-
+    Simulates occupancy across randomized morning, midday, evening, and
+    overnight windows, secures locks, covers, devices, and climate entities when
+    away mode turns on, and sends actionable security alerts with automatic
+    re-locking and re-closing on breach.
+  domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    away_toggle:
+      name: Away Mode Toggle
+      description: Input boolean helper that enables or disables away mode.
+      selector:
+        entity:
+          filter:
+            - domain: input_boolean
+    notify_devices:
+      name: Mobile App Notifiers
+      description: >-
+        Companion App devices that receive status updates and actionable
+        security alerts.
+      default: []
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: mobile_app
+    notify_entities:
+      name: Additional Notify Entities
+      description: >-
+        Optional notify entities or Notify Groups for non-mobile targets.
+        Actionable buttons and critical push flags apply only to Mobile App
+        devices.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: notify
+    schedule_devices:
+      name: Scheduled Devices
+      icon: mdi:calendar-clock
+      description: >-
+        Devices active in each window. Each transition turns off inactive
+        scheduled devices unless they also appear in the new window.
+      collapsed: false
+      input:
+        morning_devices:
+          name: Morning Devices
+          description: Active from sunrise until midday.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain:
+                    - light
+                    - switch
+                    - fan
+                    - media_player
+                    - input_boolean
+                    - group
+                    - remote
+                    - humidifier
+        midday_devices:
+          name: Midday Devices
+          description: Active from midday until sunset.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain:
+                    - light
+                    - switch
+                    - fan
+                    - media_player
+                    - input_boolean
+                    - group
+                    - remote
+                    - humidifier
+        evening_devices:
+          name: Evening Devices
+          description: Active from sunset until bedtime.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain:
+                    - light
+                    - switch
+                    - fan
+                    - media_player
+                    - input_boolean
+                    - group
+                    - remote
+                    - humidifier
+        overnight_devices:
+          name: Overnight Devices
+          description: Active from bedtime until sunrise.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain:
+                    - light
+                    - switch
+                    - fan
+                    - media_player
+                    - input_boolean
+                    - group
+                    - remote
+                    - humidifier
+        always_off_devices:
+          name: Always Off Devices
+          description: Optional devices turned off when away mode is enabled.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain:
+                    - light
+                    - switch
+                    - fan
+                    - media_player
+                    - input_boolean
+                    - group
+                    - remote
+                    - humidifier
+    security_and_climate:
+      name: Security and Climate
+      icon: mdi:shield-home
+      description: >-
+        Locks, covers, sensors, and climate entities secured or monitored while
+        away mode is active.
+      collapsed: false
+      input:
+        locks:
+          name: Locks
+          description: >-
+            Locked on away mode enable. Alerts and auto-relocks if unlocked,
+            opened, or jammed while away.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: lock
+        covers:
+          name: Covers
+          description: >-
+            Garage doors, gates, or blinds closed on away mode enable. Alerts
+            and auto-closes if opened while away (skips auto-close if a cover
+            reverses mid-close due to an obstruction).
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: cover
+        entry_sensors:
+          name: Entry Sensors
+          description: >-
+            Door and window contact sensors. Warned if open on enable and alert
+            if opened while away.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: binary_sensor
+                  device_class:
+                    - door
+                    - window
+                    - garage_door
+                    - opening
+        motion_sensors:
+          name: Motion Sensors
+          description: >-
+            Indoor motion, occupancy, or presence sensors that alert on activity
+            while away.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: binary_sensor
+                  device_class:
+                    - motion
+                    - occupancy
+                    - presence
+        climate_entities:
+          name: Climate Entities
+          description: >-
+            Active thermostats or HVAC entities switched to the configured away
+            preset when away mode is enabled. Entities currently off are left
+            off.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: climate
+        climate_away_preset:
+          name: Climate Away Preset
+          description: >-
+            Preset mode name to apply (for example, away or eco). Must match a
+            preset supported by your climate entities.
+          default: away
+          selector:
+            text: {}
+    schedule_timing:
+      name: Schedule Timing and Randomization
+      icon: mdi:shuffle-variant
+      description: >-
+        Configure anchor times, randomization window, and stagger intervals
+        between devices.
+      collapsed: true
+      input:
+        midday_time:
+          name: Midday Time
+          description: Anchor time for the midday transition.
+          default: "12:00:00"
+          selector:
+            time: {}
+        bedtime:
+          name: Bedtime
+          description: Anchor time for the overnight transition.
+          default: "22:30:00"
+          selector:
+            time: {}
+        randomization_window:
+          name: Randomization Window
+          description: >-
+            Minutes before and after each transition anchor (for example, 30
+            means plus or minus 30 minutes). Set to 0 to start staggering right
+            at each anchor time.
+          default: 30
+          selector:
+            number:
+              min: 0
+              max: 90
+              step: 1
+              unit_of_measurement: minutes
+              mode: box
+        min_device_interval:
+          name: Minimum Interval Between Devices
+          description: >-
+            Shortest random delay between switching consecutive devices in a
+            transition.
+          default: 30
+          selector:
+            number:
+              min: 0
+              max: 900
+              step: 5
+              unit_of_measurement: seconds
+              mode: box
+        max_device_interval:
+          name: Maximum Interval Between Devices
+          description: >-
+            Longest random delay between switching consecutive devices. Clamped
+            automatically when needed to finish inside a non-zero randomization
+            window.
+          default: 240
+          selector:
+            number:
+              min: 0
+              max: 1800
+              step: 5
+              unit_of_measurement: seconds
+              mode: box
+    security_options:
+      name: Security and Notification Options
+      icon: mdi:bell-alert
+      description: >-
+        Configure the arming grace period, auto-resecure timeout, sensor
+        cooldown, and critical alert priority.
+      collapsed: true
+      input:
+        arming_grace_period:
+          name: Arming Grace Period
+          description: >-
+            Minutes to wait after enabling away mode before rectifying devices,
+            locking doors, closing covers, and arming breach alerts.
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 30
+              step: 1
+              unit_of_measurement: minutes
+              mode: box
+        auto_resecure_delay:
+          name: Auto Re-Lock / Re-Close Delay
+          description: >-
+            Minutes to wait after a lock or cover breach alert before
+            automatically securing it.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              unit_of_measurement: minutes
+              mode: box
+        sensor_alert_cooldown:
+          name: Motion and Entry Alert Cooldown
+          description: >-
+            Minimum seconds an entry or motion sensor must remain clear before
+            a repeat trigger sends another notification. Set to 0 to alert on
+            every trigger.
+          default: 60
+          selector:
+            number:
+              min: 0
+              max: 3600
+              step: 5
+              unit_of_measurement: seconds
+              mode: box
+        critical_alerts:
+          name: Critical Security Notifications
+          description: >-
+            Send breach alerts at critical priority on iOS and through the
+            configured critical channel on Android. Enable and disable
+            notifications remain normal priority.
+          default: true
+          selector:
+            boolean: {}
+        android_critical_channel:
+          name: Android Critical Notification Channel
+          description: >-
+            Android notification channel used when Critical Security
+            Notifications are enabled. Use alarm_stream to play sound through
+            silent and vibrate modes out of the box.
+          default: alarm_stream
+          selector:
+            text: {}
+
+# parallel mode prevents long schedule delays from blocking breach alerts
+mode: parallel
+max: 25
+max_exceeded: warning
+
+trigger_variables:
+  tv_away_toggle: !input away_toggle
+  tv_midday_time: !input midday_time
+  tv_bedtime: !input bedtime
+  tv_window: !input randomization_window
+
+variables:
+  away_toggle: !input away_toggle
+  raw_notify_devices: !input notify_devices
+  # missing notify actions bypass continue_on_error in home assistant and abort the entire run
+  notify_devices: >-
+    {% set raw = [raw_notify_devices] if raw_notify_devices is string else (raw_notify_devices if (raw_notify_devices is iterable and raw_notify_devices is not mapping) else []) %}
+    {% set ns = namespace(valid=[]) %}
+    {% for d in raw if d is string and (d | length > 0) and d not in ns.valid %}
+      {% set dev_name = device_attr(d, 'name') %}
+      {% set svc_slug = ('mobile_app_' ~ dev_name) | slugify if dev_name is string else '' %}
+      {% if svc_slug.startswith('mobile_app_') and (svc_slug | length > 11) and device_attr(d, 'disabled_by') is none %}
+        {% set is_comp = device_attr(d, 'is_composite_device') %}
+        {% set ce_id = none if is_comp else device_attr(d, 'config_entry_id') %}
+        {% if ce_id is string and (ce_id | length > 0) %}
+          {% set ce_ids = [ce_id] %}
+        {% elif is_comp is not false %}
+          {% set raw_ces = device_attr(d, 'config_entries') %}
+          {% if raw_ces is iterable and raw_ces is not string and raw_ces is not mapping %}
+            {% set ce_ids = raw_ces | list %}
+          {% else %}
+            {% set p_ce = device_attr(d, 'primary_config_entry') %}
+            {% set ce_ids = [p_ce] if (p_ce is string and (p_ce | length > 0)) else [] %}
+          {% endif %}
+        {% else %}
+          {% set ce_ids = [] %}
+        {% endif %}
+        {% set ce_ns = namespace(loaded=false) %}
+        {% for ce in ce_ids if not ce_ns.loaded and ce is string and (ce | length > 0) %}
+          {% set ce_domain = config_entry_attr(ce, 'domain') %}
+          {% set ce_state = config_entry_attr(ce, 'state') %}
+          {% set state_val = ce_state.value if (ce_state is not none and ce_state is not string and ce_state.value is defined) else ce_state %}
+          {% if ce_domain in ['mobile_app', none] and state_val == 'loaded' %}
+            {% set ce_ns.loaded = true %}
+          {% endif %}
+        {% endfor %}
+        {% if ce_ns.loaded %}
+          {% set ns.valid = ns.valid + [d] %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.valid }}
+  notify_entities: !input notify_entities
+  morning_devices: !input morning_devices
+  midday_devices: !input midday_devices
+  evening_devices: !input evening_devices
+  overnight_devices: !input overnight_devices
+  always_off_devices: !input always_off_devices
+  locks: !input locks
+  covers: !input covers
+  entry_sensors: !input entry_sensors
+  motion_sensors: !input motion_sensors
+  climate_entities: !input climate_entities
+  climate_away_preset: !input climate_away_preset
+  midday_time: !input midday_time
+  bedtime: !input bedtime
+  randomization_window: !input randomization_window
+  min_device_interval: !input min_device_interval
+  max_device_interval: !input max_device_interval
+  arming_grace_period: !input arming_grace_period
+  auto_resecure_delay: !input auto_resecure_delay
+  sensor_alert_cooldown: !input sensor_alert_cooldown
+  critical_alerts: !input critical_alerts
+  android_critical_channel: !input android_critical_channel
+  disable_action_id: "{{ 'AWAY_DISABLE_' ~ away_toggle }}"
+  resecure_action_prefix: "{{ 'AWAY_RESECURE_' ~ away_toggle ~ ':' }}"
+
+triggers:
+  - id: away_enabled
+    trigger: state
+    entity_id: !input away_toggle
+    to: "on"
+    not_from:
+      - unknown
+      - unavailable
+
+  - id: away_disabled
+    trigger: state
+    entity_id: !input away_toggle
+    to: "off"
+    not_from:
+      - unknown
+      - unavailable
+
+  # top-level event trigger keeps the disable button working after waits expire and avoids holding parallel runs open
+  - id: notification_disable_away
+    trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: "{{ 'AWAY_DISABLE_' ~ tv_away_toggle }}"
+
+  # top-level event trigger keeps resecure buttons working after auto-resecure waits expire or skip for safety
+  - id: notification_resecure
+    trigger: event
+    event_type: mobile_app_notification_action
+
+  - id: ha_started
+    trigger: homeassistant
+    event: start
+
+  # template triggers allow dynamic offsets for non-zero windows, while exact sun triggers handle randomization_window 0
+  - id: period_morning
+    trigger: template
+    value_template: >-
+      {% set w = tv_window | int(30) %}
+      {% set next_rise = state_attr('sun.sun', 'next_rising') %}
+      {% if w <= 0 or not is_state(tv_away_toggle, 'on') or next_rise in [none, 'unknown', 'unavailable'] %}
+        false
+      {% else %}
+        {% set diff = ((next_rise | as_datetime) - now()).total_seconds() %}
+        {{ 0 < diff <= (w * 60) }}
+      {% endif %}
+
+  - id: period_morning_exact
+    trigger: sun
+    event: sunrise
+
+  - id: period_midday
+    trigger: template
+    value_template: >-
+      {% set w = tv_window | int(30) %}
+      {% if not is_state(tv_away_toggle, 'on') %}
+        false
+      {% else %}
+        {% set t_today = today_at(tv_midday_time) %}
+        {% set t_next = t_today if t_today > now() else (t_today + timedelta(days=1)) %}
+        {% if w <= 0 %}
+          {{ 0 <= (now() - t_today).total_seconds() < 60 }}
+        {% else %}
+          {{ 0 < (t_next - now()).total_seconds() <= (w * 60) }}
+        {% endif %}
+      {% endif %}
+
+  - id: period_evening
+    trigger: template
+    value_template: >-
+      {% set w = tv_window | int(30) %}
+      {% set next_set = state_attr('sun.sun', 'next_setting') %}
+      {% if w <= 0 or not is_state(tv_away_toggle, 'on') or next_set in [none, 'unknown', 'unavailable'] %}
+        false
+      {% else %}
+        {% set set_dt = next_set | as_datetime | as_local %}
+        {% set t_mid = today_at(tv_midday_time) %}
+        {% set t_bed = today_at(tv_bedtime) %}
+        {% set sunset_after_bedtime = (t_bed >= t_mid) and (set_dt.date() == now().date()) and (set_dt >= t_bed) %}
+        {% set diff = (set_dt - now()).total_seconds() %}
+        {{ (not sunset_after_bedtime) and (0 < diff <= (w * 60)) }}
+      {% endif %}
+
+  - id: period_evening_exact
+    trigger: sun
+    event: sunset
+
+  - id: period_overnight
+    trigger: template
+    value_template: >-
+      {% set w = tv_window | int(30) %}
+      {% if not is_state(tv_away_toggle, 'on') %}
+        false
+      {% else %}
+        {% set t_today = today_at(tv_bedtime) %}
+        {% set t_next = t_today if t_today > now() else (t_today + timedelta(days=1)) %}
+        {% if w <= 0 %}
+          {{ 0 <= (now() - t_today).total_seconds() < 60 }}
+        {% else %}
+          {{ 0 < (t_next - now()).total_seconds() <= (w * 60) }}
+        {% endif %}
+      {% endif %}
+
+  - id: breach_lock
+    trigger: state
+    entity_id: !input locks
+    to:
+      - unlocked
+      - open
+      - jammed
+    not_from:
+      - unlocked
+      - open
+      - jammed
+      - unknown
+      - unavailable
+
+  # excluding opening and open from previous state prevents double alerts on covers with an opening phase
+  - id: breach_cover
+    trigger: state
+    entity_id: !input covers
+    to:
+      - opening
+      - open
+    not_from:
+      - opening
+      - open
+      - unknown
+      - unavailable
+
+  - id: breach_entry
+    trigger: state
+    entity_id: !input entry_sensors
+    to: "on"
+    not_from:
+      - unknown
+      - unavailable
+
+  - id: breach_motion
+    trigger: state
+    entity_id: !input motion_sensors
+    to: "on"
+    not_from:
+      - unknown
+      - unavailable
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% if trigger.id == 'notification_resecure' %}
+        {% set act = (trigger.event.data.get('action') or '') | string if (trigger.event is defined and trigger.event.data is mapping) else '' %}
+        {% set ent = act[resecure_action_prefix | length:] if act.startswith(resecure_action_prefix) else '' %}
+        {{ is_state(away_toggle, 'on') and ent in (locks + covers) }}
+      {% else %}
+        true
+      {% endif %}
+
+actions:
+  - choose:
+      - alias: Handle Notification Disable Action
+        conditions:
+          - condition: trigger
+            id: notification_disable_away
+          - condition: template
+            value_template: "{{ is_state(away_toggle, 'on') }}"
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input away_toggle
+
+      - alias: Handle Notification Resecure Action
+        conditions:
+          - condition: trigger
+            id: notification_resecure
+          - condition: template
+            value_template: >-
+              {% set act = (trigger.event.data.get('action') or '') | string if (trigger.event is defined and trigger.event.data is mapping) else '' %}
+              {% set ent = act[resecure_action_prefix | length:] if act.startswith(resecure_action_prefix) else '' %}
+              {{ is_state(away_toggle, 'on') and ent in (locks + covers) }}
+        sequence:
+          - variables:
+              breached_entity: >-
+                {% set act = (trigger.event.data.get('action') or '') | string if (trigger.event is defined and trigger.event.data is mapping) else '' %}
+                {{ act[resecure_action_prefix | length:] if act.startswith(resecure_action_prefix) else '' }}
+              is_lock: "{{ breached_entity in locks }}"
+              entity_name: "{{ state_attr(breached_entity, 'friendly_name') or breached_entity }}"
+              alert_tag: "away_breach_{{ breached_entity | slugify }}"
+              resecure_button_title: "{{ 'Relock Now' if is_lock else 'Close Now' }}"
+              action_resecure: "{{ resecure_action_prefix ~ breached_entity }}"
+              retry_actions:
+                - action: "{{ action_resecure }}"
+                  title: "{{ resecure_button_title }}"
+                - action: "{{ disable_action_id }}"
+                  title: Disable Away Mode
+              already_secured: >-
+                {{ is_state(breached_entity, 'locked') if is_lock else is_state(breached_entity, 'closed') }}
+              already_moving: >-
+                {{ is_state(breached_entity, 'locking') if is_lock else is_state(breached_entity, 'closing') }}
+
+          - if:
+              - condition: template
+                value_template: "{{ already_secured }}"
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ notify_devices | length > 0 }}"
+                then:
+                  - repeat:
+                      for_each: "{{ notify_devices }}"
+                      sequence:
+                        - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                          continue_on_error: true
+                          data:
+                            title: "{{ 'Away Mode: Lock Relocked' if is_lock else 'Away Mode: Cover Closed' }}"
+                            message: "{{ entity_name }} is already {{ 'locked' if is_lock else 'closed' }}."
+                            data:
+                              tag: "{{ alert_tag }}"
+              - stop: "Entity is already secured."
+
+          - variables:
+              self_entity_id: >-
+                {{ this.entity_id if (this is defined and this is not none and this.entity_id is defined) else '' }}
+              expected_breach_source: "{{ 'state of ' ~ breached_entity }}"
+              resecure_token: "{{ breached_entity ~ '_' ~ context.id }}"
+
+          # attach automation_triggered listener before commanding hardware so only real spawned breach runs suppress failure warnings
+          - parallel:
+              - sequence:
+                  - wait_for_trigger:
+                      - id: fresh_breach
+                        trigger: event
+                        event_type: automation_triggered
+                        event_data:
+                          entity_id: "{{ self_entity_id }}"
+                          source: "{{ expected_breach_source }}"
+                      - id: settle_done
+                        trigger: event
+                        event_type: away_mode_resecure_done
+                        event_data:
+                          token: "{{ resecure_token }}"
+                    timeout:
+                      minutes: 2
+                    continue_on_timeout: true
+
+                  - if:
+                      - condition: template
+                        value_template: "{{ wait.trigger is not none and wait.trigger.id == 'fresh_breach' }}"
+                    then:
+                      - stop: "Fresh breach run spawned during manual resecure."
+
+                  - if:
+                      - condition: template
+                        value_template: "{{ not is_state(away_toggle, 'on') }}"
+                    then:
+                      - stop: "Away mode was disabled during manual resecure."
+
+                  - variables:
+                      resecured_ok: >-
+                        {{ (states(breached_entity) in ['locked', 'locking']) if is_lock else (states(breached_entity) in ['closed', 'closing']) }}
+                      confirm_title: >-
+                        {% if resecured_ok %}
+                          {{ 'Away Mode: Lock Relocked' if is_lock else 'Away Mode: Cover Closed' }}
+                        {% else %}
+                          {{ 'Away Mode Warning: Lock Did Not Secure' if is_lock else 'Away Mode Warning: Cover Did Not Close' }}
+                        {% endif %}
+                      confirm_message: >-
+                        {% if resecured_ok %}
+                          {{ entity_name }} was {{ 'relocked' if is_lock else 'closed' }} from the alert action.
+                        {% else %}
+                          {{ entity_name }} is still {{ states(breached_entity) }} after the alert action.
+                        {% endif %}
+                      confirm_mobile_data: >-
+                        {{ {'tag': alert_tag} if resecured_ok else {'tag': alert_tag, 'actions': retry_actions} }}
+
+                  - if:
+                      - condition: template
+                        value_template: "{{ notify_devices | length > 0 }}"
+                    then:
+                      - repeat:
+                          for_each: "{{ notify_devices }}"
+                          sequence:
+                            - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                              continue_on_error: true
+                              data:
+                                title: "{{ confirm_title }}"
+                                message: "{{ confirm_message }}"
+                                data: "{{ confirm_mobile_data }}"
+
+                  - if:
+                      - condition: template
+                        value_template: "{{ (not already_moving) and (notify_entities | length > 0) }}"
+                    then:
+                      - action: notify.send_message
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ notify_entities }}"
+                        data:
+                          title: "{{ confirm_title }}"
+                          message: "{{ confirm_message }}"
+
+              - sequence:
+                  - if:
+                      - condition: template
+                        value_template: "{{ not already_moving }}"
+                    then:
+                      - if:
+                          - condition: template
+                            value_template: "{{ is_lock }}"
+                        then:
+                          - action: lock.lock
+                            continue_on_error: true
+                            target:
+                              entity_id: "{{ breached_entity }}"
+                        else:
+                          - action: cover.close_cover
+                            continue_on_error: true
+                            target:
+                              entity_id: "{{ breached_entity }}"
+
+                  - delay:
+                      seconds: 5
+
+                  - event: away_mode_resecure_done
+                    event_data:
+                      token: "{{ resecure_token }}"
+
+      - alias: Handle Away Mode Enabled
+        conditions:
+          - condition: trigger
+            id: away_enabled
+        sequence:
+          - variables:
+              enable_ts: >-
+                {{ states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '' }}
+
+          - if:
+              - condition: template
+                value_template: "{{ arming_grace_period | int(0) > 0 }}"
+            then:
+              - delay:
+                  minutes: "{{ arming_grace_period | int(0) }}"
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ not is_state(away_toggle, 'on') or
+                         (states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '') != enable_ts }}
+                then:
+                  - stop: "Away mode was cancelled or restarted during the grace period."
+
+          - variables:
+              current_period: >-
+                {% set n = now() %}
+                {% set t_mid = today_at(midday_time) %}
+                {% set t_bed = today_at(bedtime) %}
+                {% if t_bed >= t_mid and n >= t_bed %}
+                  overnight
+                {% elif is_state('sun.sun', 'above_horizon') %}
+                  {{ 'morning' if n < t_mid else 'midday' }}
+                {% elif t_bed >= t_mid %}
+                  {{ 'evening' if n >= t_mid else 'overnight' }}
+                {% else %}
+                  {{ 'evening' if (n >= t_mid or n < t_bed) else 'overnight' }}
+                {% endif %}
+              active_devices: >-
+                {% if current_period == 'morning' %}
+                  {{ morning_devices }}
+                {% elif current_period == 'midday' %}
+                  {{ midday_devices }}
+                {% elif current_period == 'evening' %}
+                  {{ evening_devices }}
+                {% else %}
+                  {{ overnight_devices }}
+                {% endif %}
+              inactive_devices: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in (morning_devices + midday_devices + evening_devices + overnight_devices + always_off_devices) %}
+                  {% if e not in active_devices and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              to_turn_on: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in active_devices %}
+                  {% set st = states(e) %}
+                  {% set is_off = ((st in ['off', 'standby']) and (((state_attr(e, 'supported_features') | int(0)) | bitwise_and(128)) != 0)) if e.startswith('media_player.') else (st == 'off') %}
+                  {% if is_off and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              to_turn_off: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in inactive_devices %}
+                  {% set st = states(e) %}
+                  {% set can_turn_off = ((st not in ['off', 'standby', 'unknown', 'unavailable']) and (((state_attr(e, 'supported_features') | int(0)) | bitwise_and(256)) != 0)) if e.startswith('media_player.') else (st not in ['off', 'unknown', 'unavailable']) %}
+                  {% if can_turn_off and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              locks_to_lock: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in locks %}
+                  {% if states(e) not in ['locked', 'locking', 'unknown', 'unavailable'] and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              covers_to_close: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in covers %}
+                  {% if states(e) not in ['closed', 'closing', 'unknown', 'unavailable'] and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              open_entries: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in entry_sensors %}
+                  {% if is_state(e, 'on') and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              climates_to_set: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in climate_entities %}
+                  {% set presets = state_attr(e, 'preset_modes') %}
+                  {% if states(e) not in ['off', 'unknown', 'unavailable'] and presets is iterable and presets is not string and climate_away_preset in presets and state_attr(e, 'preset_mode') != climate_away_preset and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              climates_unsupported: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in climate_entities %}
+                  {% set presets = state_attr(e, 'preset_modes') %}
+                  {% if states(e) not in ['off', 'unknown', 'unavailable'] and (presets is not iterable or presets is string or climate_away_preset not in presets) and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+
+          - if:
+              - condition: template
+                value_template: "{{ to_turn_on | length > 0 }}"
+            then:
+              - action: homeassistant.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: "{{ to_turn_on }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ to_turn_off | length > 0 }}"
+            then:
+              - action: homeassistant.turn_off
+                continue_on_error: true
+                target:
+                  entity_id: "{{ to_turn_off }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ locks_to_lock | length > 0 }}"
+            then:
+              - action: lock.lock
+                continue_on_error: true
+                target:
+                  entity_id: "{{ locks_to_lock }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ covers_to_close | length > 0 }}"
+            then:
+              - action: cover.close_cover
+                continue_on_error: true
+                target:
+                  entity_id: "{{ covers_to_close }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ climates_to_set | length > 0 }}"
+            then:
+              - action: climate.set_preset_mode
+                continue_on_error: true
+                target:
+                  entity_id: "{{ climates_to_set }}"
+                data:
+                  preset_mode: "{{ climate_away_preset }}"
+
+          # short settle delay lets locks, covers, and thermostats report jams or failures before building the summary
+          - if:
+              - condition: template
+                value_template: "{{ (locks_to_lock | length + covers_to_close | length + climates_to_set | length) > 0 }}"
+            then:
+              - delay:
+                  seconds: 5
+
+          - variables:
+              locks_secured: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in locks_to_lock %}
+                  {% if states(e) in ['locked', 'locking'] %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              locks_failed: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in locks_to_lock %}
+                  {% if states(e) not in ['locked', 'locking'] %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              covers_secured: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in covers_to_close %}
+                  {% if states(e) in ['closed', 'closing'] %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              covers_failed: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in covers_to_close %}
+                  {% if states(e) not in ['closed', 'closing'] %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              climates_confirmed: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in climates_to_set %}
+                  {% if state_attr(e, 'preset_mode') == climate_away_preset %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              climates_failed: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in climates_to_set %}
+                  {% if state_attr(e, 'preset_mode') != climate_away_preset %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              summary_message: >-
+                {% set lines = ['Active window: ' ~ (current_period | title) ~ '.'] %}
+                {% if to_turn_on | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in to_turn_on %}{% set names.list = names.list + [state_attr(e, 'friendly_name') or e] %}{% endfor %}
+                  {% set lines = lines + ['Turned on: ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if to_turn_off | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in to_turn_off %}{% set names.list = names.list + [state_attr(e, 'friendly_name') or e] %}{% endfor %}
+                  {% set lines = lines + ['Turned off: ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if locks_secured | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in locks_secured %}{% set names.list = names.list + [state_attr(e, 'friendly_name') or e] %}{% endfor %}
+                  {% set lines = lines + ['Locked: ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if covers_secured | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in covers_secured %}{% set names.list = names.list + [state_attr(e, 'friendly_name') or e] %}{% endfor %}
+                  {% set lines = lines + ['Closed: ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if climates_confirmed | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in climates_confirmed %}{% set names.list = names.list + [state_attr(e, 'friendly_name') or e] %}{% endfor %}
+                  {% set lines = lines + ['Climate set to ' ~ climate_away_preset ~ ': ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if locks_failed | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in locks_failed %}{% set names.list = names.list + [(state_attr(e, 'friendly_name') or e) ~ ' (' ~ states(e) ~ ')'] %}{% endfor %}
+                  {% set lines = lines + ['Warning - lock did not secure: ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if covers_failed | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in covers_failed %}{% set names.list = names.list + [(state_attr(e, 'friendly_name') or e) ~ ' (' ~ states(e) ~ ')'] %}{% endfor %}
+                  {% set lines = lines + ['Warning - cover did not close: ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if climates_failed | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in climates_failed %}{% set names.list = names.list + [state_attr(e, 'friendly_name') or e] %}{% endfor %}
+                  {% set lines = lines + ['Warning - climate preset not confirmed: ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if open_entries | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in open_entries %}{% set names.list = names.list + [state_attr(e, 'friendly_name') or e] %}{% endfor %}
+                  {% set lines = lines + ['Warning - still open: ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if climates_unsupported | length > 0 %}
+                  {% set names = namespace(list=[]) %}
+                  {% for e in climates_unsupported %}{% set names.list = names.list + [state_attr(e, 'friendly_name') or e] %}{% endfor %}
+                  {% set lines = lines + ['Climate preset "' ~ climate_away_preset ~ '" unsupported: ' ~ (names.list | join(', '))] %}
+                {% endif %}
+                {% if lines | length == 1 %}
+                  {% set lines = lines + ['All devices, locks, covers, and climate entities were already in the expected state.'] %}
+                {% endif %}
+                {{ lines | join('\n') }}
+
+          - if:
+              - condition: template
+                value_template: "{{ notify_devices | length > 0 }}"
+            then:
+              - repeat:
+                  for_each: "{{ notify_devices }}"
+                  sequence:
+                    - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                      continue_on_error: true
+                      data:
+                        title: Away Mode Enabled
+                        message: "{{ summary_message }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ notify_entities | length > 0 }}"
+            then:
+              - action: notify.send_message
+                continue_on_error: true
+                target:
+                  entity_id: "{{ notify_entities }}"
+                data:
+                  title: Away Mode Enabled
+                  message: "{{ summary_message }}"
+
+      - alias: Handle Away Mode Disabled
+        conditions:
+          - condition: trigger
+            id: away_disabled
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ notify_devices | length > 0 }}"
+            then:
+              - repeat:
+                  for_each: "{{ notify_devices }}"
+                  sequence:
+                    - variables:
+                        target_action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                    - action: "{{ target_action }}"
+                      continue_on_error: true
+                      data:
+                        title: Away Mode Disabled
+                        message: Away mode has been turned off.
+                    - if:
+                        - condition: template
+                          value_template: "{{ (locks + covers) | length > 0 }}"
+                      then:
+                        - repeat:
+                            for_each: "{{ locks + covers }}"
+                            sequence:
+                              - action: "{{ target_action }}"
+                                continue_on_error: true
+                                data:
+                                  message: clear_notification
+                                  data:
+                                    tag: "away_breach_{{ repeat.item | slugify }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ notify_entities | length > 0 }}"
+            then:
+              - action: notify.send_message
+                continue_on_error: true
+                target:
+                  entity_id: "{{ notify_entities }}"
+                data:
+                  title: Away Mode Disabled
+                  message: Away mode has been turned off.
+
+      - alias: Handle Home Assistant Startup Reconciliation
+        conditions:
+          - condition: trigger
+            id: ha_started
+          - condition: template
+            value_template: "{{ is_state(away_toggle, 'on') }}"
+        sequence:
+          - variables:
+              enable_ts: >-
+                {{ states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '' }}
+
+          - delay:
+              seconds: 15
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ not is_state(away_toggle, 'on') or
+                     (states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '') != enable_ts }}
+            then:
+              - stop: "Away mode turned off or restarted during startup."
+
+          - variables:
+              current_period: >-
+                {% set n = now() %}
+                {% set t_mid = today_at(midday_time) %}
+                {% set t_bed = today_at(bedtime) %}
+                {% if t_bed >= t_mid and n >= t_bed %}
+                  overnight
+                {% elif is_state('sun.sun', 'above_horizon') %}
+                  {{ 'morning' if n < t_mid else 'midday' }}
+                {% elif t_bed >= t_mid %}
+                  {{ 'evening' if n >= t_mid else 'overnight' }}
+                {% else %}
+                  {{ 'evening' if (n >= t_mid or n < t_bed) else 'overnight' }}
+                {% endif %}
+              active_devices: >-
+                {% if current_period == 'morning' %}
+                  {{ morning_devices }}
+                {% elif current_period == 'midday' %}
+                  {{ midday_devices }}
+                {% elif current_period == 'evening' %}
+                  {{ evening_devices }}
+                {% else %}
+                  {{ overnight_devices }}
+                {% endif %}
+              to_turn_on: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in active_devices %}
+                  {% set st = states(e) %}
+                  {% set is_off = ((st in ['off', 'standby']) and (((state_attr(e, 'supported_features') | int(0)) | bitwise_and(128)) != 0)) if e.startswith('media_player.') else (st == 'off') %}
+                  {% if is_off and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              to_turn_off: >-
+                {% set ns = namespace(items=[]) %}
+                {% for e in (morning_devices + midday_devices + evening_devices + overnight_devices) %}
+                  {% set st = states(e) %}
+                  {% set can_turn_off = ((st not in ['off', 'standby', 'unknown', 'unavailable']) and (((state_attr(e, 'supported_features') | int(0)) | bitwise_and(256)) != 0)) if e.startswith('media_player.') else (st not in ['off', 'unknown', 'unavailable']) %}
+                  {% if e not in active_devices and can_turn_off and e not in ns.items %}
+                    {% set ns.items = ns.items + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              # detect if startup happened inside a pre-anchor window where template triggers initialize armed=false
+              upcoming_window: >-
+                {% set w = randomization_window | int(30) %}
+                {% if w <= 0 %}
+                  {{ {'period': '', 'anchor_ts': 0, 'next_anchor_ts': 0} }}
+                {% else %}
+                  {% set n = now() %}
+                  {% set w_sec = w * 60 %}
+                  {% set t_mid = today_at(midday_time) %}
+                  {% set t_bed = today_at(bedtime) %}
+                  {% set next_rise = state_attr('sun.sun', 'next_rising') %}
+                  {% set next_set = state_attr('sun.sun', 'next_setting') %}
+                  {% set rise_dt = (next_rise | as_datetime | as_local) if next_rise not in [none, 'unknown', 'unavailable'] else none %}
+                  {% set set_dt = (next_set | as_datetime | as_local) if next_set not in [none, 'unknown', 'unavailable'] else none %}
+                  {% set cands = namespace(active=[], all_ts=[]) %}
+                  {% if rise_dt is not none %}
+                    {% set cands.active = cands.active + [{'period': 'morning', 'dt': rise_dt}] %}
+                    {% set cands.all_ts = cands.all_ts + [rise_dt.timestamp(), (rise_dt + timedelta(days=1)).timestamp()] %}
+                  {% endif %}
+                  {% for d in [0, 1, 2] %}
+                    {% set m_dt = t_mid + timedelta(days=d) %}
+                    {% set b_dt = t_bed + timedelta(days=d) %}
+                    {% if d in [0, 1] %}
+                      {% set cands.active = cands.active + [{'period': 'midday', 'dt': m_dt}, {'period': 'overnight', 'dt': b_dt}] %}
+                    {% endif %}
+                    {% set cands.all_ts = cands.all_ts + [m_dt.timestamp(), b_dt.timestamp()] %}
+                  {% endfor %}
+                  {% if set_dt is not none %}
+                    {% for d in [0, 1] %}
+                      {% set s_dt = set_dt + timedelta(days=d) %}
+                      {% set d_off = (s_dt.date() - n.date()).days %}
+                      {% set m_day = t_mid + timedelta(days=d_off) %}
+                      {% set b_day = t_bed + timedelta(days=d_off) %}
+                      {% if not (b_day >= m_day and s_dt >= b_day) %}
+                        {% if d == 0 %}
+                          {% set cands.active = cands.active + [{'period': 'evening', 'dt': s_dt}] %}
+                        {% endif %}
+                        {% set cands.all_ts = cands.all_ts + [s_dt.timestamp()] %}
+                      {% endif %}
+                    {% endfor %}
+                  {% endif %}
+                  {% set pick = namespace(period='', anchor_ts=0) %}
+                  {% for item in cands.active %}
+                    {% set diff = (item.dt - n).total_seconds() %}
+                    {% if 0 < diff <= w_sec and item.dt.timestamp() > pick.anchor_ts %}
+                      {% set pick.period = item.period %}
+                      {% set pick.anchor_ts = item.dt.timestamp() %}
+                    {% endif %}
+                  {% endfor %}
+                  {% if pick.period == '' %}
+                    {{ {'period': '', 'anchor_ts': 0, 'next_anchor_ts': 0} }}
+                  {% else %}
+                    {% set nxt = namespace(ts=0) %}
+                    {% for ts in cands.all_ts %}
+                      {% if ts > (pick.anchor_ts + 1) and (nxt.ts == 0 or ts < nxt.ts) %}
+                        {% set nxt.ts = ts %}
+                      {% endif %}
+                    {% endfor %}
+                    {{ {'period': pick.period, 'anchor_ts': pick.anchor_ts, 'next_anchor_ts': nxt.ts} }}
+                  {% endif %}
+                {% endif %}
+
+          - if:
+              - condition: template
+                value_template: "{{ to_turn_on | length > 0 }}"
+            then:
+              - action: homeassistant.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: "{{ to_turn_on }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ to_turn_off | length > 0 }}"
+            then:
+              - action: homeassistant.turn_off
+                continue_on_error: true
+                target:
+                  entity_id: "{{ to_turn_off }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ upcoming_window.period != '' }}"
+            then:
+              - variables:
+                  cand_count: >-
+                    {% set ns = namespace(seen=[]) %}
+                    {% for e in (morning_devices + midday_devices + evening_devices + overnight_devices) %}
+                      {% if e not in ns.seen %}
+                        {% set ns.seen = ns.seen + [e] %}
+                      {% endif %}
+                    {% endfor %}
+                    {{ ns.seen | length }}
+                  window_min: "{{ randomization_window | int(30) }}"
+                  w_sec: "{{ (window_min | int) * 60 }}"
+                  unclamped_end_ts: "{{ (upcoming_window.anchor_ts | float) + (w_sec | int) }}"
+                  next_window_start_ts: >-
+                    {{ ((upcoming_window.next_anchor_ts | float) - (w_sec | int)) if (upcoming_window.next_anchor_ts | float) > 0 else (unclamped_end_ts | float) }}
+                  window_end_ts: >-
+                    {{ [unclamped_end_ts | float, next_window_start_ts | float] | min }}
+
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ (cand_count | int) == 0 or ((window_min | int) > 0 and now().timestamp() >= (next_window_start_ts | float)) }}
+                then:
+                  - stop: "No scheduled devices configured or next transition window is already active."
+
+              - variables:
+                  pre_remaining_sec: "{{ [0, ((window_end_ts | float) - now().timestamp() - 1) | int] | max }}"
+                  raw_min_step: "{{ [0, min_device_interval | int(30)] | max }}"
+                  raw_max_step: "{{ [raw_min_step | int, max_device_interval | int(240)] | max }}"
+                  pre_eff_max_step: >-
+                    {% if (cand_count | int) > 1 %}
+                      {{ [raw_max_step | int, ((pre_remaining_sec | int) // ((cand_count | int) - 1))] | min }}
+                    {% else %}
+                      0
+                    {% endif %}
+                  pre_eff_min_step: "{{ [raw_min_step | int, pre_eff_max_step | int] | min }}"
+                  reserved_stagger_sec: >-
+                    {% set ns = namespace(total=0) %}
+                    {% if (cand_count | int) > 1 and (pre_eff_max_step | int) > 0 %}
+                      {% for _ in range((cand_count | int) - 1) %}
+                        {% set ns.total = ns.total + (range(pre_eff_min_step | int, (pre_eff_max_step | int) + 1) | random) %}
+                      {% endfor %}
+                    {% endif %}
+                    {{ ns.total }}
+                  max_initial_delay: "{{ [0, (pre_remaining_sec | int) - (reserved_stagger_sec | int)] | max }}"
+                  initial_delay_sec: "{{ range(0, (max_initial_delay | int) + 1) | random }}"
+
+              - if:
+                  - condition: template
+                    value_template: "{{ initial_delay_sec | int > 0 }}"
+                then:
+                  - delay:
+                      seconds: "{{ initial_delay_sec | int }}"
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ not is_state(away_toggle, 'on') or
+                             (states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '') != enable_ts }}
+                    then:
+                      - stop: "Away mode was disabled or restarted during startup-recovered transition delay."
+
+              # compute operations from live entity states after initial delay so interim state updates are respected
+              - variables:
+                  turn_on_list: >-
+                    {% if upcoming_window.period == 'morning' %}
+                      {{ morning_devices }}
+                    {% elif upcoming_window.period == 'midday' %}
+                      {{ midday_devices }}
+                    {% elif upcoming_window.period == 'evening' %}
+                      {{ evening_devices }}
+                    {% else %}
+                      {{ overnight_devices }}
+                    {% endif %}
+                  transition_ops: >-
+                    {% set ns = namespace(ops=[], seen=[]) %}
+                    {% for e in turn_on_list %}
+                      {% set st = states(e) %}
+                      {% set is_off = ((st in ['off', 'standby']) and (((state_attr(e, 'supported_features') | int(0)) | bitwise_and(128)) != 0)) if e.startswith('media_player.') else (st == 'off') %}
+                      {% if is_off and e not in ns.seen %}
+                        {% set ns.seen = ns.seen + [e] %}
+                        {% set ns.ops = ns.ops + [{'entity': e, 'op': 'on'}] %}
+                      {% endif %}
+                    {% endfor %}
+                    {% for e in (morning_devices + midday_devices + evening_devices + overnight_devices) %}
+                      {% set st = states(e) %}
+                      {% set can_turn_off = ((st not in ['off', 'standby', 'unknown', 'unavailable']) and (((state_attr(e, 'supported_features') | int(0)) | bitwise_and(256)) != 0)) if e.startswith('media_player.') else (st not in ['off', 'unknown', 'unavailable']) %}
+                      {% if e not in turn_on_list and can_turn_off and e not in ns.seen %}
+                        {% set ns.seen = ns.seen + [e] %}
+                        {% set ns.ops = ns.ops + [{'entity': e, 'op': 'off'}] %}
+                      {% endif %}
+                    {% endfor %}
+                    {{ ns.ops | shuffle }}
+                  remaining_sec: "{{ [0, ((window_end_ts | float) - now().timestamp()) | int] | max }}"
+                  op_count: "{{ transition_ops | length }}"
+                  eff_max_step: >-
+                    {% if (op_count | int) > 1 %}
+                      {{ [raw_max_step | int, ((remaining_sec | int) // ((op_count | int) - 1))] | min }}
+                    {% else %}
+                      0
+                    {% endif %}
+                  eff_min_step: "{{ [raw_min_step | int, eff_max_step | int] | min }}"
+                  step_delays: >-
+                    {% set ns = namespace(d=[]) %}
+                    {% if (op_count | int) > 1 and (eff_max_step | int) > 0 %}
+                      {% for _ in range((op_count | int) - 1) %}
+                        {% set ns.d = ns.d + [range(eff_min_step | int, (eff_max_step | int) + 1) | random] %}
+                      {% endfor %}
+                    {% endif %}
+                    {{ ns.d }}
+
+              - if:
+                  - condition: template
+                    value_template: "{{ (transition_ops | length) > 0 }}"
+                then:
+                  - repeat:
+                      for_each: "{{ transition_ops }}"
+                      sequence:
+                        - if:
+                            - condition: template
+                              value_template: "{{ not repeat.first and (step_delays | length) >= (repeat.index - 1) and (step_delays[repeat.index - 2] | int) > 0 }}"
+                          then:
+                            - delay:
+                                seconds: "{{ step_delays[repeat.index - 2] | int }}"
+                        - if:
+                            - condition: template
+                              value_template: >-
+                                {{ not is_state(away_toggle, 'on') or
+                                   (states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '') != enable_ts }}
+                          then:
+                            - stop: "Away mode was disabled or restarted during startup-recovered transition."
+                        - if:
+                            - condition: template
+                              value_template: "{{ repeat.item.op == 'on' }}"
+                          then:
+                            - action: homeassistant.turn_on
+                              continue_on_error: true
+                              target:
+                                entity_id: "{{ repeat.item.entity }}"
+                          else:
+                            - action: homeassistant.turn_off
+                              continue_on_error: true
+                              target:
+                                entity_id: "{{ repeat.item.entity }}"
+
+      - alias: Handle Scheduled Period Transition
+        conditions:
+          - condition: trigger
+            id:
+              - period_morning
+              - period_morning_exact
+              - period_midday
+              - period_evening
+              - period_evening_exact
+              - period_overnight
+          - condition: template
+            value_template: >-
+              {% set w = randomization_window | int(30) %}
+              {% if not is_state(away_toggle, 'on') %}
+                false
+              {% elif trigger.id == 'period_morning_exact' %}
+                {{ w == 0 }}
+              {% elif trigger.id == 'period_evening_exact' %}
+                {% set t_mid = today_at(midday_time) %}
+                {% set t_bed = today_at(bedtime) %}
+                {{ w == 0 and not (t_bed >= t_mid and now() >= t_bed) }}
+              {% else %}
+                true
+              {% endif %}
+        sequence:
+          # capture session timestamp and anchors before any grace wait so midnight or sun rollovers cannot shift them
+          - variables:
+              enable_ts: >-
+                {{ states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '' }}
+              cand_count: >-
+                {% set ns = namespace(seen=[]) %}
+                {% for e in (morning_devices + midday_devices + evening_devices + overnight_devices) %}
+                  {% if e not in ns.seen %}
+                    {% set ns.seen = ns.seen + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.seen | length }}
+              window_min: "{{ randomization_window | int(30) }}"
+              w_sec: "{{ (window_min | int) * 60 }}"
+              anchor_ts: >-
+                {% set n_ts = now().timestamp() %}
+                {% set win_sec = w_sec | int %}
+                {% if trigger.id == 'period_morning_exact' or trigger.id == 'period_evening_exact' %}
+                  {{ n_ts }}
+                {% elif trigger.id == 'period_morning' %}
+                  {% set raw_ts = (state_attr('sun.sun', 'next_rising') | as_datetime).timestamp() %}
+                  {{ n_ts if (raw_ts - n_ts) > (win_sec + 120) else raw_ts }}
+                {% elif trigger.id == 'period_evening' %}
+                  {% set raw_ts = (state_attr('sun.sun', 'next_setting') | as_datetime).timestamp() %}
+                  {{ n_ts if (raw_ts - n_ts) > (win_sec + 120) else raw_ts }}
+                {% else %}
+                  {% set t = today_at(midday_time if trigger.id == 'period_midday' else bedtime) %}
+                  {% set cands = [t - timedelta(days=1), t, t + timedelta(days=1)] %}
+                  {% set ns = namespace(best=t, best_diff=9999999) %}
+                  {% for c in cands %}
+                    {% set d = (c.timestamp() - n_ts) | abs %}
+                    {% if d < ns.best_diff %}
+                      {% set ns.best = c %}
+                      {% set ns.best_diff = d %}
+                    {% endif %}
+                  {% endfor %}
+                  {{ ns.best.timestamp() }}
+                {% endif %}
+              next_anchor_ts: >-
+                {% set n = now() %}
+                {% set a_ts = anchor_ts | float %}
+                {% set t_mid = today_at(midday_time) %}
+                {% set t_bed = today_at(bedtime) %}
+                {% set next_rise = state_attr('sun.sun', 'next_rising') %}
+                {% set next_set = state_attr('sun.sun', 'next_setting') %}
+                {% set rise_dt = (next_rise | as_datetime | as_local) if next_rise not in [none, 'unknown', 'unavailable'] else none %}
+                {% set set_dt = (next_set | as_datetime | as_local) if next_set not in [none, 'unknown', 'unavailable'] else none %}
+                {% set cands = namespace(ts=[]) %}
+                {% if rise_dt is not none %}
+                  {% set cands.ts = cands.ts + [rise_dt.timestamp(), (rise_dt + timedelta(days=1)).timestamp()] %}
+                {% endif %}
+                {% for d in [0, 1, 2] %}
+                  {% set cands.ts = cands.ts + [(t_mid + timedelta(days=d)).timestamp(), (t_bed + timedelta(days=d)).timestamp()] %}
+                {% endfor %}
+                {% if set_dt is not none %}
+                  {% for d in [0, 1] %}
+                    {% set s_dt = set_dt + timedelta(days=d) %}
+                    {% set d_off = (s_dt.date() - n.date()).days %}
+                    {% set m_day = t_mid + timedelta(days=d_off) %}
+                    {% set b_day = t_bed + timedelta(days=d_off) %}
+                    {% if not (b_day >= m_day and s_dt >= b_day) %}
+                      {% set cands.ts = cands.ts + [s_dt.timestamp()] %}
+                    {% endif %}
+                  {% endfor %}
+                {% endif %}
+                {% set nxt = namespace(best=0) %}
+                {% for ts in cands.ts %}
+                  {% if ts > (a_ts + 1) and (nxt.best == 0 or ts < nxt.best) %}
+                    {% set nxt.best = ts %}
+                  {% endif %}
+                {% endfor %}
+                {{ nxt.best }}
+              unclamped_end_ts: "{{ (anchor_ts | float) + (w_sec | int) }}"
+              next_window_start_ts: >-
+                {{ ((next_anchor_ts | float) - (w_sec | int)) if (next_anchor_ts | float) > 0 else (unclamped_end_ts | float) }}
+              window_end_ts: >-
+                {{ (unclamped_end_ts | float) if (window_min | int) == 0 else ([unclamped_end_ts | float, next_window_start_ts | float] | min) }}
+              turn_on_list: >-
+                {% if trigger.id in ['period_morning', 'period_morning_exact'] %}
+                  {{ morning_devices }}
+                {% elif trigger.id == 'period_midday' %}
+                  {{ midday_devices }}
+                {% elif trigger.id in ['period_evening', 'period_evening_exact'] %}
+                  {{ evening_devices }}
+                {% else %}
+                  {{ overnight_devices }}
+                {% endif %}
+              # add a 3s buffer past grace so away_enabled always finishes initial rectification first
+              grace_remaining_sec: >-
+                {% set st = states[away_toggle] %}
+                {% set auto_st = states[this.entity_id] if (this is defined and this is not none and this.entity_id is defined) else none %}
+                {% set restored = st is not none and st.context.user_id is none and st.context.parent_id is none and auto_st is not none and st.last_changed <= auto_st.last_changed %}
+                {% set grace = 0 if restored else (arming_grace_period | int(0)) * 60 %}
+                {% set elapsed = (now() - st.last_changed).total_seconds() if st is not none else (grace + 3) %}
+                {% if not restored and elapsed < (grace + 3) %}
+                  {{ ((grace - elapsed) | round(0, 'ceil') | int) + 3 }}
+                {% else %}
+                  0
+                {% endif %}
+
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ (cand_count | int) == 0 or ((window_min | int) > 0 and now().timestamp() >= (next_window_start_ts | float)) }}
+            then:
+              - stop: "No scheduled devices configured or next transition window is already active."
+
+          - if:
+              - condition: template
+                value_template: "{{ grace_remaining_sec | int > 0 }}"
+            then:
+              - delay:
+                  seconds: "{{ grace_remaining_sec | int }}"
+
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ not is_state(away_toggle, 'on') or
+                     (states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '') != enable_ts or
+                     ((window_min | int) > 0 and now().timestamp() >= (next_window_start_ts | float)) }}
+            then:
+              - stop: "Away mode changed or next transition window became active before the transition started."
+
+          # reserve stagger budget and sleep initial_delay_sec before reading live entity states
+          - variables:
+              pre_remaining_sec: "{{ [0, ((window_end_ts | float) - now().timestamp() - 1) | int] | max }}"
+              raw_min_step: "{{ [0, min_device_interval | int(30)] | max }}"
+              raw_max_step: "{{ [raw_min_step | int, max_device_interval | int(240)] | max }}"
+              pre_eff_max_step: >-
+                {% if (cand_count | int) <= 1 %}
+                  0
+                {% elif (window_min | int) == 0 %}
+                  {{ raw_max_step | int }}
+                {% else %}
+                  {{ [raw_max_step | int, ((pre_remaining_sec | int) // ((cand_count | int) - 1))] | min }}
+                {% endif %}
+              pre_eff_min_step: "{{ [raw_min_step | int, pre_eff_max_step | int] | min }}"
+              reserved_stagger_sec: >-
+                {% set ns = namespace(total=0) %}
+                {% if (window_min | int) > 0 and (cand_count | int) > 1 and (pre_eff_max_step | int) > 0 %}
+                  {% for _ in range((cand_count | int) - 1) %}
+                    {% set ns.total = ns.total + (range(pre_eff_min_step | int, (pre_eff_max_step | int) + 1) | random) %}
+                  {% endfor %}
+                {% endif %}
+                {{ ns.total }}
+              max_initial_delay: >-
+                {% if (window_min | int) == 0 %}
+                  0
+                {% else %}
+                  {{ [0, (pre_remaining_sec | int) - (reserved_stagger_sec | int)] | max }}
+                {% endif %}
+              initial_delay_sec: "{{ range(0, (max_initial_delay | int) + 1) | random }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ initial_delay_sec | int > 0 }}"
+            then:
+              - delay:
+                  seconds: "{{ initial_delay_sec | int }}"
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ not is_state(away_toggle, 'on') or
+                         (states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '') != enable_ts }}
+                then:
+                  - stop: "Away mode was disabled or restarted during initial transition delay."
+
+          # compute device operations from live states after initial delay so interim state updates are respected
+          - variables:
+              transition_ops: >-
+                {% set ns = namespace(ops=[], seen=[]) %}
+                {% for e in turn_on_list %}
+                  {% set st = states(e) %}
+                  {% set is_off = ((st in ['off', 'standby']) and (((state_attr(e, 'supported_features') | int(0)) | bitwise_and(128)) != 0)) if e.startswith('media_player.') else (st == 'off') %}
+                  {% if is_off and e not in ns.seen %}
+                    {% set ns.seen = ns.seen + [e] %}
+                    {% set ns.ops = ns.ops + [{'entity': e, 'op': 'on'}] %}
+                  {% endif %}
+                {% endfor %}
+                {% for e in (morning_devices + midday_devices + evening_devices + overnight_devices) %}
+                  {% set st = states(e) %}
+                  {% set can_turn_off = ((st not in ['off', 'standby', 'unknown', 'unavailable']) and (((state_attr(e, 'supported_features') | int(0)) | bitwise_and(256)) != 0)) if e.startswith('media_player.') else (st not in ['off', 'unknown', 'unavailable']) %}
+                  {% if e not in turn_on_list and can_turn_off and e not in ns.seen %}
+                    {% set ns.seen = ns.seen + [e] %}
+                    {% set ns.ops = ns.ops + [{'entity': e, 'op': 'off'}] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.ops | shuffle }}
+              remaining_sec: "{{ [0, ((window_end_ts | float) - now().timestamp()) | int] | max }}"
+              op_count: "{{ transition_ops | length }}"
+              eff_max_step: >-
+                {% if (op_count | int) <= 1 %}
+                  0
+                {% elif (window_min | int) == 0 %}
+                  {{ raw_max_step | int }}
+                {% else %}
+                  {{ [raw_max_step | int, ((remaining_sec | int) // ((op_count | int) - 1))] | min }}
+                {% endif %}
+              eff_min_step: "{{ [raw_min_step | int, eff_max_step | int] | min }}"
+              step_delays: >-
+                {% set ns = namespace(d=[]) %}
+                {% if (op_count | int) > 1 and (eff_max_step | int) > 0 %}
+                  {% for _ in range((op_count | int) - 1) %}
+                    {% set ns.d = ns.d + [range(eff_min_step | int, (eff_max_step | int) + 1) | random] %}
+                  {% endfor %}
+                {% endif %}
+                {{ ns.d }}
+
+          - if:
+              - condition: template
+                value_template: "{{ (transition_ops | length) == 0 }}"
+            then:
+              - stop: "All devices are already in the target state for this transition."
+
+          - repeat:
+              for_each: "{{ transition_ops }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ not repeat.first and (step_delays | length) >= (repeat.index - 1) and (step_delays[repeat.index - 2] | int) > 0 }}"
+                  then:
+                    - delay:
+                        seconds: "{{ step_delays[repeat.index - 2] | int }}"
+
+                - if:
+                    - condition: template
+                      value_template: >-
+                        {{ not is_state(away_toggle, 'on') or
+                           (states[away_toggle].last_changed.isoformat() if states[away_toggle] is not none else '') != enable_ts }}
+                  then:
+                    - stop: "Away mode was disabled or restarted during scheduled transition."
+
+                - if:
+                    - condition: template
+                      value_template: "{{ repeat.item.op == 'on' }}"
+                  then:
+                    - action: homeassistant.turn_on
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ repeat.item.entity }}"
+                  else:
+                    - action: homeassistant.turn_off
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ repeat.item.entity }}"
+
+      - alias: Handle Lock or Cover Breach
+        conditions:
+          - condition: trigger
+            id:
+              - breach_lock
+              - breach_cover
+          - condition: template
+            value_template: >-
+              {% set st = states[away_toggle] %}
+              {% set auto_st = states[this.entity_id] if (this is defined and this is not none and this.entity_id is defined) else none %}
+              {% set restored = st is not none and st.context.user_id is none and st.context.parent_id is none and auto_st is not none and st.last_changed <= auto_st.last_changed %}
+              {% set grace = 0 if restored else (arming_grace_period | int(0)) * 60 %}
+              {% set elapsed = (now() - st.last_changed).total_seconds() if st is not none else 0 %}
+              {{ is_state(away_toggle, 'on') and elapsed >= grace }}
+        sequence:
+          - variables:
+              breached_entity: "{{ trigger.entity_id }}"
+              entity_name: "{{ state_attr(trigger.entity_id, 'friendly_name') or trigger.entity_id }}"
+              is_lock: "{{ trigger.id == 'breach_lock' }}"
+              is_jammed: "{{ is_lock and trigger.to_state is not none and trigger.to_state.state == 'jammed' }}"
+              is_lock_retry_failure: "{{ is_lock and trigger.from_state is not none and trigger.from_state.state == 'locking' }}"
+              is_obstructed: "{{ (not is_lock) and trigger.from_state is not none and trigger.from_state.state == 'closing' }}"
+              resecure_button_title: "{{ 'Relock Now' if is_lock else 'Close Now' }}"
+              action_resecure: "{{ resecure_action_prefix ~ breached_entity }}"
+              alert_tag: "away_breach_{{ breached_entity | slugify }}"
+              delay_unit: "{{ 'minute' if (auto_resecure_delay | int(5)) == 1 else 'minutes' }}"
+              alert_title: >-
+                {% if is_jammed %}
+                  Away Mode Alert: Lock Jammed
+                {% elif is_lock_retry_failure %}
+                  Away Mode Alert: Lock Failed to Secure
+                {% elif is_lock %}
+                  Away Mode Alert: Lock Unlocked
+                {% elif is_obstructed %}
+                  Away Mode Alert: Cover Obstructed
+                {% else %}
+                  Away Mode Alert: Cover Opened
+                {% endif %}
+              alert_message: >-
+                {% if is_lock_retry_failure %}
+                  {{ entity_name }} failed to lock ({{ trigger.to_state.state }}). Auto-relock skipped for safety. Tap Relock Now to retry manually.
+                {% elif is_jammed %}
+                  {{ entity_name }} reported jammed while away mode is active. Retrying lock in {{ auto_resecure_delay | int(5) }} {{ delay_unit }} unless cancelled.
+                {% elif is_lock %}
+                  {{ entity_name }} was unlocked while away mode is active. Auto-relocking in {{ auto_resecure_delay | int(5) }} {{ delay_unit }} unless cancelled.
+                {% elif is_obstructed %}
+                  {{ entity_name }} reversed while closing (possible obstruction). Auto-close skipped for safety. Tap Close Now to retry manually.
+                {% else %}
+                  {{ entity_name }} was opened while away mode is active. Auto-closing in {{ auto_resecure_delay | int(5) }} {{ delay_unit }} unless cancelled.
+                {% endif %}
+              alert_actions:
+                - action: "{{ action_resecure }}"
+                  title: "{{ resecure_button_title }}"
+                - action: "{{ disable_action_id }}"
+                  title: Disable Away Mode
+
+          - if:
+              - condition: template
+                value_template: "{{ notify_devices | length > 0 }}"
+            then:
+              - repeat:
+                  for_each: "{{ notify_devices }}"
+                  sequence:
+                    - variables:
+                        mobile_data: >-
+                          {% set base = {'tag': alert_tag, 'actions': alert_actions} %}
+                          {% if critical_alerts and device_attr(repeat.item, 'manufacturer') == 'Apple' %}
+                            {{ base | combine({'push': {'interruption-level': 'critical', 'sound': {'name': 'default', 'critical': 1, 'volume': 1.0}}}) }}
+                          {% elif critical_alerts %}
+                            {{ base | combine({'ttl': 0, 'priority': 'high', 'channel': android_critical_channel}) }}
+                          {% else %}
+                            {{ base }}
+                          {% endif %}
+                    - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                      continue_on_error: true
+                      data:
+                        title: "{{ alert_title }}"
+                        message: "{{ alert_message }}"
+                        data: "{{ mobile_data }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ notify_entities | length > 0 }}"
+            then:
+              - action: notify.send_message
+                continue_on_error: true
+                target:
+                  entity_id: "{{ notify_entities }}"
+                data:
+                  title: "{{ alert_title }}"
+                  message: "{{ alert_message }}"
+
+          # template triggers in wait_for_trigger only arm when initially false, so check for state changes during push delivery first
+          - if:
+              - condition: template
+                value_template: "{{ not is_state(away_toggle, 'on') }}"
+            then:
+              - stop: "Away mode was disabled while sending breach alert."
+
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ is_state(breached_entity, 'locked') if is_lock else is_state(breached_entity, 'closed') }}
+            then:
+              - variables:
+                  resolved_title: "{{ 'Away Mode: Lock Relocked' if is_lock else 'Away Mode: Cover Closed' }}"
+                  resolved_message: "{{ entity_name }} returned to {{ 'locked' if is_lock else 'closed' }}."
+              - if:
+                  - condition: template
+                    value_template: "{{ notify_devices | length > 0 }}"
+                then:
+                  - repeat:
+                      for_each: "{{ notify_devices }}"
+                      sequence:
+                        - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                          continue_on_error: true
+                          data:
+                            title: "{{ resolved_title }}"
+                            message: "{{ resolved_message }}"
+                            data:
+                              tag: "{{ alert_tag }}"
+              - stop: "Breach resolved while sending alert."
+
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ is_state(breached_entity, 'locking') if is_lock else is_state(breached_entity, 'closing') }}
+            then:
+              - wait_template: >-
+                  {{ not (is_state(breached_entity, 'locking') if is_lock else is_state(breached_entity, 'closing')) }}
+                timeout:
+                  minutes: 2
+                continue_on_timeout: true
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ is_state(away_toggle, 'on') and (is_state(breached_entity, 'locked') if is_lock else is_state(breached_entity, 'closed')) }}
+                then:
+                  - variables:
+                      resolved_title: "{{ 'Away Mode: Lock Relocked' if is_lock else 'Away Mode: Cover Closed' }}"
+                      resolved_message: "{{ entity_name }} returned to {{ 'locked' if is_lock else 'closed' }}."
+                  - if:
+                      - condition: template
+                        value_template: "{{ notify_devices | length > 0 }}"
+                    then:
+                      - repeat:
+                          for_each: "{{ notify_devices }}"
+                          sequence:
+                            - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                              continue_on_error: true
+                              data:
+                                title: "{{ resolved_title }}"
+                                message: "{{ resolved_message }}"
+                                data:
+                                  tag: "{{ alert_tag }}"
+              - stop: "Resecure attempt started while sending alert."
+
+          - wait_for_trigger:
+              - id: wait_resecure
+                trigger: event
+                event_type: mobile_app_notification_action
+                event_data:
+                  action: "{{ action_resecure }}"
+              - id: wait_away_off
+                trigger: state
+                entity_id: !input away_toggle
+                to: "off"
+              - id: wait_attempt_started
+                trigger: template
+                value_template: >-
+                  {{ is_state(breached_entity, 'locking') if is_lock else is_state(breached_entity, 'closing') }}
+              - id: wait_resolved
+                trigger: template
+                value_template: >-
+                  {{ is_state(breached_entity, 'locked') if is_lock else is_state(breached_entity, 'closed') }}
+            timeout:
+              minutes: "{{ auto_resecure_delay | int(5) }}"
+            continue_on_timeout: true
+
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ wait.trigger is not none and wait.trigger.id == 'wait_away_off' }}"
+                sequence:
+                  - stop: "Away mode was disabled before auto-resecure."
+
+              - conditions:
+                  - condition: template
+                    value_template: "{{ wait.trigger is not none and wait.trigger.id == 'wait_resecure' }}"
+                sequence:
+                  - stop: "Manual resecure handled by top-level action trigger."
+
+              - conditions:
+                  - condition: template
+                    value_template: "{{ wait.trigger is not none and wait.trigger.id == 'wait_attempt_started' }}"
+                sequence:
+                  - wait_template: >-
+                      {{ not (is_state(breached_entity, 'locking') if is_lock else is_state(breached_entity, 'closing')) }}
+                    timeout:
+                      minutes: 2
+                    continue_on_timeout: true
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ is_state(away_toggle, 'on') and (is_state(breached_entity, 'locked') if is_lock else is_state(breached_entity, 'closed')) }}
+                    then:
+                      - variables:
+                          resolved_title: "{{ 'Away Mode: Lock Relocked' if is_lock else 'Away Mode: Cover Closed' }}"
+                          resolved_message: "{{ entity_name }} returned to {{ 'locked' if is_lock else 'closed' }}."
+                      - if:
+                          - condition: template
+                            value_template: "{{ notify_devices | length > 0 }}"
+                        then:
+                          - repeat:
+                              for_each: "{{ notify_devices }}"
+                              sequence:
+                                - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                                  continue_on_error: true
+                                  data:
+                                    title: "{{ resolved_title }}"
+                                    message: "{{ resolved_message }}"
+                                    data:
+                                      tag: "{{ alert_tag }}"
+                  - stop: "External resecure attempt superseded pending auto-resecure."
+
+              - conditions:
+                  - condition: template
+                    value_template: "{{ wait.trigger is not none and wait.trigger.id == 'wait_resolved' }}"
+                sequence:
+                  - variables:
+                      resolved_title: "{{ 'Away Mode: Lock Relocked' if is_lock else 'Away Mode: Cover Closed' }}"
+                      resolved_message: "{{ entity_name }} returned to {{ 'locked' if is_lock else 'closed' }}."
+                  - if:
+                      - condition: template
+                        value_template: "{{ notify_devices | length > 0 }}"
+                    then:
+                      - repeat:
+                          for_each: "{{ notify_devices }}"
+                          sequence:
+                            - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                              continue_on_error: true
+                              data:
+                                title: "{{ resolved_title }}"
+                                message: "{{ resolved_message }}"
+                                data:
+                                  tag: "{{ alert_tag }}"
+
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {% set still_breached = (states(breached_entity) not in ['locked', 'locking', 'unknown', 'unavailable']) if is_lock else (states(breached_entity) not in ['closed', 'closing', 'unknown', 'unavailable']) %}
+                      {{ wait.trigger is none and (not is_obstructed) and (not is_lock_retry_failure) and is_state(away_toggle, 'on') and still_breached }}
+                sequence:
+                  - variables:
+                      self_entity_id: >-
+                        {{ this.entity_id if (this is defined and this is not none and this.entity_id is defined) else '' }}
+                      expected_breach_source: "{{ 'state of ' ~ breached_entity }}"
+                      resecure_token: "{{ breached_entity ~ '_' ~ context.id }}"
+
+                  # attach automation_triggered listener before commanding hardware so only real spawned breach runs suppress failure warnings
+                  - parallel:
+                      - sequence:
+                          - wait_for_trigger:
+                              - id: fresh_breach
+                                trigger: event
+                                event_type: automation_triggered
+                                event_data:
+                                  entity_id: "{{ self_entity_id }}"
+                                  source: "{{ expected_breach_source }}"
+                              - id: settle_done
+                                trigger: event
+                                event_type: away_mode_resecure_done
+                                event_data:
+                                  token: "{{ resecure_token }}"
+                            timeout:
+                              minutes: 2
+                            continue_on_timeout: true
+
+                          - if:
+                              - condition: template
+                                value_template: "{{ wait.trigger is not none and wait.trigger.id == 'fresh_breach' }}"
+                            then:
+                              - stop: "Fresh breach run spawned during auto-resecure."
+
+                          - if:
+                              - condition: template
+                                value_template: "{{ not is_state(away_toggle, 'on') }}"
+                            then:
+                              - stop: "Away mode was disabled during auto-resecure."
+
+                          - variables:
+                              resecured_ok: >-
+                                {{ (states(breached_entity) in ['locked', 'locking']) if is_lock else (states(breached_entity) in ['closed', 'closing']) }}
+                              auto_title: >-
+                                {% if resecured_ok %}
+                                  {{ 'Away Mode: Auto-Relocked' if is_lock else 'Away Mode: Auto-Closed' }}
+                                {% else %}
+                                  {{ 'Away Mode Warning: Auto-Relock Failed' if is_lock else 'Away Mode Warning: Auto-Close Failed' }}
+                                {% endif %}
+                              auto_message: >-
+                                {% if resecured_ok %}
+                                  {{ entity_name }} was automatically {{ 'relocked' if is_lock else 'closed' }} after {{ auto_resecure_delay | int(5) }} {{ delay_unit }}.
+                                {% else %}
+                                  {{ entity_name }} failed to auto-{{ 'relock' if is_lock else 'close' }} (current state: {{ states(breached_entity) }}).
+                                {% endif %}
+                              auto_mobile_data: >-
+                                {{ {'tag': alert_tag} if resecured_ok else {'tag': alert_tag, 'actions': alert_actions} }}
+
+                          - if:
+                              - condition: template
+                                value_template: "{{ notify_devices | length > 0 }}"
+                            then:
+                              - repeat:
+                                  for_each: "{{ notify_devices }}"
+                                  sequence:
+                                    - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                                      continue_on_error: true
+                                      data:
+                                        title: "{{ auto_title }}"
+                                        message: "{{ auto_message }}"
+                                        data: "{{ auto_mobile_data }}"
+
+                          - if:
+                              - condition: template
+                                value_template: "{{ notify_entities | length > 0 }}"
+                            then:
+                              - action: notify.send_message
+                                continue_on_error: true
+                                target:
+                                  entity_id: "{{ notify_entities }}"
+                                data:
+                                  title: "{{ auto_title }}"
+                                  message: "{{ auto_message }}"
+
+                      - sequence:
+                          - if:
+                              - condition: template
+                                value_template: "{{ is_lock }}"
+                            then:
+                              - action: lock.lock
+                                continue_on_error: true
+                                target:
+                                  entity_id: "{{ breached_entity }}"
+                            else:
+                              - action: cover.close_cover
+                                continue_on_error: true
+                                target:
+                                  entity_id: "{{ breached_entity }}"
+
+                          - delay:
+                              seconds: 5
+
+                          - event: away_mode_resecure_done
+                            event_data:
+                              token: "{{ resecure_token }}"
+
+      - alias: Handle Entry or Motion Sensor Breach
+        conditions:
+          - condition: trigger
+            id:
+              - breach_entry
+              - breach_motion
+          - condition: template
+            value_template: >-
+              {% set st = states[away_toggle] %}
+              {% set auto_st = states[this.entity_id] if (this is defined and this is not none and this.entity_id is defined) else none %}
+              {% set restored = st is not none and st.context.user_id is none and st.context.parent_id is none and auto_st is not none and st.last_changed <= auto_st.last_changed %}
+              {% set grace = 0 if restored else (arming_grace_period | int(0)) * 60 %}
+              {% set elapsed = (now() - st.last_changed).total_seconds() if st is not none else 0 %}
+              {% set cooldown = sensor_alert_cooldown | int(60) %}
+              {% set arm_dt = (st.last_changed + timedelta(seconds=grace)) if st is not none else now() %}
+              {% set pre_arm_clear = trigger.from_state is not none and trigger.from_state.last_changed <= arm_dt %}
+              {% set quiet_sec = (now() - trigger.from_state.last_changed).total_seconds() if trigger.from_state is not none else cooldown %}
+              {{ is_state(away_toggle, 'on') and elapsed >= grace and (cooldown <= 0 or pre_arm_clear or quiet_sec >= cooldown) }}
+        sequence:
+          - variables:
+              entity_name: "{{ state_attr(trigger.entity_id, 'friendly_name') or trigger.entity_id }}"
+              is_entry: "{{ trigger.id == 'breach_entry' }}"
+              alert_tag: "away_sensor_{{ trigger.entity_id | slugify }}"
+              alert_title: "{{ 'Away Mode Alert: Entry Opened' if is_entry else 'Away Mode Alert: Motion Detected' }}"
+              alert_message: >-
+                {% if is_entry %}
+                  {{ entity_name }} was opened while away mode is active.
+                {% else %}
+                  Motion was detected on {{ entity_name }} while away mode is active.
+                {% endif %}
+              alert_actions:
+                - action: "{{ disable_action_id }}"
+                  title: Disable Away Mode
+
+          - if:
+              - condition: template
+                value_template: "{{ notify_devices | length > 0 }}"
+            then:
+              - repeat:
+                  for_each: "{{ notify_devices }}"
+                  sequence:
+                    - variables:
+                        mobile_data: >-
+                          {% set base = {'tag': alert_tag, 'actions': alert_actions} %}
+                          {% if critical_alerts and device_attr(repeat.item, 'manufacturer') == 'Apple' %}
+                            {{ base | combine({'push': {'interruption-level': 'critical', 'sound': {'name': 'default', 'critical': 1, 'volume': 1.0}}}) }}
+                          {% elif critical_alerts %}
+                            {{ base | combine({'ttl': 0, 'priority': 'high', 'channel': android_critical_channel}) }}
+                          {% else %}
+                            {{ base }}
+                          {% endif %}
+                    - action: "notify.{{ ('mobile_app_' ~ (device_attr(repeat.item, 'name') or '')) | slugify }}"
+                      continue_on_error: true
+                      data:
+                        title: "{{ alert_title }}"
+                        message: "{{ alert_message }}"
+                        data: "{{ mobile_data }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ notify_entities | length > 0 }}"
+            then:
+              - action: notify.send_message
+                continue_on_error: true
+                target:
+                  entity_id: "{{ notify_entities }}"
+                data:
+                  title: "{{ alert_title }}"
+                  message: "{{ alert_message }}"

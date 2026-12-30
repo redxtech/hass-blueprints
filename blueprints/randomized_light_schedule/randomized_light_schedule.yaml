@@ -1,0 +1,195 @@
+blueprint:
+  name: Randomized Light Schedule
+  description: >-
+    Turn selected light entities on at a start time (or sunrise) and off at an
+    end time (or sunset). Each event calculates a fresh random offset within
+    the configured window without using helper entities.
+  domain: automation
+  source_url: https://gist.github.com/redxtech/23f85a10a0dc38eed6ec9e1344aefa2b
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    lights:
+      name: Lights
+      description: Light entities to turn on at the start event and turn off at the end event.
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    start_time:
+      name: Start time
+      description: Time to turn the lights on. Leave blank to default to sunrise.
+      default: null
+      selector:
+        time: {}
+    use_sunrise:
+      name: Use sunrise for start time
+      description: Override any configured start time and use sunrise instead.
+      default: false
+      selector:
+        boolean: {}
+    end_time:
+      name: End time
+      description: Time to turn the lights off. Leave blank to default to sunset.
+      default: null
+      selector:
+        time: {}
+    use_sunset:
+      name: Use sunset for end time
+      description: Override any configured end time and use sunset instead.
+      default: false
+      selector:
+        boolean: {}
+    offset:
+      name: Random offset
+      description: >-
+        Maximum offset before or after each scheduled time (up to 12 hours).
+        For example, 30 minutes around a 09:00 start picks a random time
+        between 08:30 and 09:30.
+      default:
+        hours: 0
+        minutes: 30
+        seconds: 0
+      selector:
+        duration: {}
+
+mode: parallel
+max: 4
+
+trigger_variables:
+  in_start_time: !input start_time
+  in_use_sunrise: !input use_sunrise
+  in_end_time: !input end_time
+  in_use_sunset: !input use_sunset
+  in_offset: !input offset
+  start_uses_sunrise: "{{ (in_use_sunrise | bool(false)) or (in_start_time in [none, '']) }}"
+  end_uses_sunset: "{{ (in_use_sunset | bool(false)) or (in_end_time in [none, '']) }}"
+  offset_seconds: >-
+    {%- if in_offset is mapping -%}
+      {%- set raw = (in_offset.get('days', 0) | float(0)) * 86400
+        + (in_offset.get('hours', 0) | float(0)) * 3600
+        + (in_offset.get('minutes', 0) | float(0)) * 60
+        + (in_offset.get('seconds', 0) | float(0)) -%}
+    {%- elif in_offset is number -%}
+      {%- set raw = (in_offset | float(0)) * 60 -%}
+    {%- else -%}
+      {%- set td = as_timedelta(in_offset | string) -%}
+      {%- set raw = td.total_seconds() if td is not none else 0 -%}
+    {%- endif -%}
+    {{ [0, [raw | round(0) | int, 43200] | min] | max }}
+  start_trigger_time: >-
+    {%- if start_uses_sunrise -%}
+      00:00:00
+    {%- else -%}
+      {%- set parts = (in_start_time | string).split(':') -%}
+      {%- set base_sec = (parts[0] | int(0)) * 3600
+        + ((parts[1] | int(0)) * 60 if parts | length > 1 else 0)
+        + ((parts[2] | int(0)) if parts | length > 2 else 0) -%}
+      {%- set trig_sec = (base_sec - offset_seconds) % 86400 -%}
+      {{ '%02d:%02d:%02d' | format(trig_sec // 3600, (trig_sec % 3600) // 60, trig_sec % 60) }}
+    {%- endif -%}
+  end_trigger_time: >-
+    {%- if end_uses_sunset -%}
+      00:00:00
+    {%- else -%}
+      {%- set parts = (in_end_time | string).split(':') -%}
+      {%- set base_sec = (parts[0] | int(0)) * 3600
+        + ((parts[1] | int(0)) * 60 if parts | length > 1 else 0)
+        + ((parts[2] | int(0)) if parts | length > 2 else 0) -%}
+      {%- set trig_sec = (base_sec - offset_seconds) % 86400 -%}
+      {{ '%02d:%02d:%02d' | format(trig_sec // 3600, (trig_sec % 3600) // 60, trig_sec % 60) }}
+    {%- endif -%}
+
+triggers:
+  - trigger: time
+    id: start_fixed
+    enabled: "{{ not start_uses_sunrise }}"
+    at: "{{ start_trigger_time }}"
+  - trigger: sun
+    id: start_sunrise_exact
+    enabled: "{{ start_uses_sunrise and offset_seconds == 0 }}"
+    event: sunrise
+  # fire 60s early so minute-granularity now() catches the window before sun.sun rolls over to tomorrow
+  - trigger: template
+    id: start_sunrise_offset
+    enabled: "{{ start_uses_sunrise and offset_seconds > 0 }}"
+    value_template: >-
+      {%- set next_rise = state_attr('sun.sun', 'next_rising') | as_datetime(none) -%}
+      {{ next_rise is not none and now() >= next_rise - timedelta(seconds=offset_seconds + 60) }}
+  - trigger: time
+    id: end_fixed
+    enabled: "{{ not end_uses_sunset }}"
+    at: "{{ end_trigger_time }}"
+  - trigger: sun
+    id: end_sunset_exact
+    enabled: "{{ end_uses_sunset and offset_seconds == 0 }}"
+    event: sunset
+  # fire 60s early so minute-granularity now() catches the window before sun.sun rolls over to tomorrow
+  - trigger: template
+    id: end_sunset_offset
+    enabled: "{{ end_uses_sunset and offset_seconds > 0 }}"
+    value_template: >-
+      {%- set next_set = state_attr('sun.sun', 'next_setting') | as_datetime(none) -%}
+      {{ next_set is not none and now() >= next_set - timedelta(seconds=offset_seconds + 60) }}
+
+actions:
+  - variables:
+      in_offset: !input offset
+      trigger_id: "{{ trigger.id if trigger is defined and trigger is mapping and 'id' in trigger else '' }}"
+      offset_seconds: >-
+        {%- if in_offset is mapping -%}
+          {%- set raw = (in_offset.get('days', 0) | float(0)) * 86400
+            + (in_offset.get('hours', 0) | float(0)) * 3600
+            + (in_offset.get('minutes', 0) | float(0)) * 60
+            + (in_offset.get('seconds', 0) | float(0)) -%}
+        {%- elif in_offset is number -%}
+          {%- set raw = (in_offset | float(0)) * 60 -%}
+        {%- else -%}
+          {%- set td = as_timedelta(in_offset | string) -%}
+          {%- set raw = td.total_seconds() if td is not none else 0 -%}
+        {%- endif -%}
+        {{ [0, [raw | round(0) | int, 43200] | min] | max }}
+      lead_seconds: >-
+        {%- if trigger_id == 'start_sunrise_offset' -%}
+          {%- set next_rise = state_attr('sun.sun', 'next_rising') | as_datetime(none) -%}
+          {{ [0, ((next_rise - timedelta(seconds=offset_seconds) - now()).total_seconds() | round(0) | int)] | max if next_rise is not none else 0 }}
+        {%- elif trigger_id == 'end_sunset_offset' -%}
+          {%- set next_set = state_attr('sun.sun', 'next_setting') | as_datetime(none) -%}
+          {{ [0, ((next_set - timedelta(seconds=offset_seconds) - now()).total_seconds() | round(0) | int)] | max if next_set is not none else 0 }}
+        {%- else -%}
+          0
+        {%- endif -%}
+      random_seconds: >-
+        {%- if trigger_id in ['start_sunrise_exact', 'end_sunset_exact', ''] or offset_seconds <= 0 -%}
+          0
+        {%- else -%}
+          {{ range(0, 2 * offset_seconds + 1) | random }}
+        {%- endif -%}
+      delay_seconds: "{{ lead_seconds + random_seconds }}"
+  - if:
+      - condition: template
+        value_template: "{{ delay_seconds > 0 }}"
+    then:
+      - delay:
+          seconds: "{{ delay_seconds }}"
+  - choose:
+      - conditions:
+          - condition: trigger
+            id:
+              - start_fixed
+              - start_sunrise_exact
+              - start_sunrise_offset
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input lights
+      - conditions:
+          - condition: trigger
+            id:
+              - end_fixed
+              - end_sunset_exact
+              - end_sunset_offset
+        sequence:
+          - action: light.turn_off
+            target:
+              entity_id: !input lights
